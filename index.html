@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="description" content="Zero-data client-side encrypted command dashboard PWA." />
+  <title>Host Command HUD</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="header-row">
+        <div class="brand-wrap">
+          <span class="brand-dot" id="freshDot" aria-hidden="true"></span>
+          <div>
+            <h1 id="dayTitle" class="page-title">Host Command HUD</h1>
+            <p id="subMeta" class="sub-meta">Unpaired &middot; Client-side AES-256-GCM</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="refreshBtn" class="icon-btn" aria-label="Refresh encrypted briefing">
+            <span aria-hidden="true">&#x21bb;</span>
+          </button>
+          <button type="button" id="settingsBtn" class="icon-btn" command="show-modal" commandfor="settingsDialog" aria-label="Open pairing and settings">
+            <span aria-hidden="true">&#x2699;</span>
+          </button>
+        </div>
+      </div>
+
+      <nav aria-label="HUD views">
+        <div class="tab-bar" role="tablist" aria-label="Dashboard sections">
+          <button type="button" role="tab" id="tab-now" aria-selected="true" aria-controls="panel-now" data-tab="now">Now &amp; P0</button>
+          <button type="button" role="tab" id="tab-schedule" aria-selected="false" aria-controls="panel-schedule" tabindex="-1" data-tab="schedule">Schedule</button>
+          <button type="button" role="tab" id="tab-queue" aria-selected="false" aria-controls="panel-queue" tabindex="-1" data-tab="queue">Queue &amp; Pulse</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="container" tabindex="-1">
+    <div id="liveStatus" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Onboarding (shown when unpaired) -->
+    <section id="onboardingCard" class="card onboarding" hidden>
+      <h2>Pair This Device</h2>
+      <p>This app contains zero personal data on the server. All schedule and priority state is decrypted locally in your browser using <strong>AES-256-GCM</strong>.</p>
+      <ol class="steps-list">
+        <li>Open <strong>HostHUD</strong> in your MacBook menu bar and click <strong>Pair Pixel</strong> (or open <code>pair_pixel.html</code> locally).</li>
+        <li>Scan the offline QR code with your camera and open it in Chrome.</li>
+        <li>Tap Chrome Menu (&#8942;) &rarr; <strong>Add to Home screen</strong> &rarr; <strong>Install</strong>.</li>
+      </ol>
+      <div class="btn-row">
+        <button type="button" id="openSettingsOnboardBtn" class="btn-primary">Enter Pairing Manually</button>
+        <button type="button" id="previewDemoBtn" class="btn-secondary">Preview Demo Layout</button>
+      </div>
+    </section>
+
+    <!-- Tab 1: Now & P0 -->
+    <section id="panel-now" role="tabpanel" aria-labelledby="tab-now" hidden>
+      <div id="alertBanner" class="alert-banner" hidden>
+        <span aria-hidden="true">&#x26a0;</span>
+        <p id="alertText"></p>
+      </div>
+
+      <article id="nowCard" class="card now-card">
+        <div class="card-head">
+          <span id="nowLabel" class="eyebrow">NOW</span>
+          <span id="nowRemaining" class="chip"></span>
+        </div>
+        <h2 id="nowTitle" class="now-title">—</h2>
+        <p id="nowDetail" class="muted"></p>
+        <progress id="nowProgress" value="0" max="1" aria-label="Current block progress"></progress>
+        <div id="nextRow" class="next-row" hidden>
+          <span class="next-tag">NEXT</span>
+          <span id="nextText" class="next-text"></span>
+          <span id="nextDelta" class="next-delta"></span>
+        </div>
+      </article>
+
+      <div id="anchorsGrid" class="anchors-grid" aria-label="Daily circadian anchors"></div>
+
+      <section class="section-block" aria-labelledby="p0Heading">
+        <div class="section-head">
+          <h2 id="p0Heading" class="section-title">Top P0 Priorities</h2>
+          <a id="todayDocLinkTop" class="link-pill" href="#" target="_blank" rel="noopener noreferrer" hidden>TODAY Doc</a>
+        </div>
+        <div id="p0List" class="stack"></div>
+      </section>
+
+      <section class="section-block" aria-labelledby="deadlinesHeading">
+        <h2 id="deadlinesHeading" class="section-title">Pulled-Forward Deadlines</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <caption class="sr-only">Upcoming deadlines with pulled-forward target dates</caption>
+            <thead>
+              <tr>
+                <th scope="col">Do By</th>
+                <th scope="col">Real Close</th>
+                <th scope="col">Item</th>
+              </tr>
+            </thead>
+            <tbody id="deadlinesBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- Tab 2: Full Schedule -->
+    <section id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
+      <div class="section-head">
+        <h2 class="section-title">Chronological Schedule</h2>
+        <span id="scheduleClockBadge" class="chip"></span>
+      </div>
+      <div id="scheduleList" class="stack"></div>
+    </section>
+
+    <!-- Tab 3: Queue & Pulse -->
+    <section id="panel-queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
+      <div class="card pulse-card">
+        <h2 class="section-title">Automation Pulse</h2>
+        <p id="pulseGmail" class="pulse-line"></p>
+        <p id="pulseNightwatch" class="pulse-line"></p>
+        <div id="automationList" class="auto-grid"></div>
+      </div>
+
+      <div class="section-head" style="margin-top:16px;">
+        <h2 class="section-title">Ready-to-Submit Queue</h2>
+        <a id="drivePackLink" class="link-pill" href="#" target="_blank" rel="noopener noreferrer" hidden>Drive Pack</a>
+      </div>
+      <div id="queueList" class="stack"></div>
+
+      <div class="section-head" style="margin-top:16px;">
+        <h2 class="section-title">Active Workspaces</h2>
+      </div>
+      <div id="workspacesList" class="stack"></div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialog with light dismiss -->
+  <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
+    <form method="dialog" class="dialog-inner" id="pairingForm">
+      <div class="dialog-head">
+        <h2 id="settingsTitle">Pairing &amp; Settings</h2>
+        <button type="submit" value="close" class="icon-btn" aria-label="Close settings">
+          <span aria-hidden="true">&#x2715;</span>
+        </button>
+      </div>
+
+      <p class="muted" style="font-size:0.85rem;margin-top:0;">
+        Your decryption key stays strictly in this browser&rsquo;s <code>localStorage</code> and is never transmitted over HTTP.
+      </p>
+
+      <div class="field">
+        <label for="gistIdInput">Secret Gist ID</label>
+        <input id="gistIdInput" name="gistId" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. a1b2c3d4e5f6..." />
+      </div>
+
+      <div class="field">
+        <label for="keyInput">AES-256-GCM Key (base64url)</label>
+        <span id="keyHint" class="field-hint">Generated locally on your MacBook and stored in host-hud-secret.json.</span>
+        <input id="keyInput" name="key" type="password" aria-describedby="keyHint" autocomplete="off" spellcheck="false" placeholder="Paste key from pairing page" />
+      </div>
+
+      <p id="dialogMsg" class="dialog-msg" role="status"></p>
+
+      <div class="btn-row">
+        <button type="button" id="savePairBtn" class="btn-primary">Save &amp; Sync</button>
+        <button type="button" id="clearPairBtn" class="btn-danger">Unpair Device</button>
+        <button type="submit" value="close" class="btn-secondary">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
