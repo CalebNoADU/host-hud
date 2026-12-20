@@ -1,4 +1,4 @@
-const CACHE_NAME = 'host-hud-shell-v3';
+const CACHE_NAME = 'host-hud-shell-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',

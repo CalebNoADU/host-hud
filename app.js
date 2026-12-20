@@ -6,13 +6,13 @@
 const STORAGE_PAIR_KEY = 'host_hud_pair_v1';
 const STORAGE_CACHE_KEY = 'host_hud_cache_v1';
 const STORAGE_COMPACT_KEY = 'host_hud_compact_v1';
-const STORAGE_SURFACE_KEY = 'host_hud_surface_v1';
+const STORAGE_SURFACE_KEY = 'host_hud_surface_v2';
 const GIST_FILENAME = 'host_hud.enc.json';
 
 let currentState = null;
 let demoMode = false;
 let compactMode = localStorage.getItem(STORAGE_COMPACT_KEY) === '1';
-let surfaceMode = localStorage.getItem(STORAGE_SURFACE_KEY) || 'obsidian';
+let surfaceMode = localStorage.getItem(STORAGE_SURFACE_KEY) || 'antigravity';
 
 const $ = (id) => document.getElementById(id);
 
@@ -179,12 +179,12 @@ function el(tag, className, text) {
 }
 
 function applySurfaceMode() {
-  if (surfaceMode === 'solarized') {
-    document.documentElement.dataset.surface = 'solarized';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#F8F5EE');
+  if (surfaceMode === 'obsidian') {
+    document.documentElement.dataset.surface = 'obsidian';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0B0D10');
   } else {
     delete document.documentElement.dataset.surface;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0B0D10');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#FBF6EB');
   }
   const sel = $('surfaceSelect');
   if (sel) sel.value = surfaceMode;
