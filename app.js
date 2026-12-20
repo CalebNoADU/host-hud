@@ -6,11 +6,13 @@
 const STORAGE_PAIR_KEY = 'host_hud_pair_v1';
 const STORAGE_CACHE_KEY = 'host_hud_cache_v1';
 const STORAGE_COMPACT_KEY = 'host_hud_compact_v1';
+const STORAGE_SURFACE_KEY = 'host_hud_surface_v1';
 const GIST_FILENAME = 'host_hud.enc.json';
 
 let currentState = null;
 let demoMode = false;
 let compactMode = localStorage.getItem(STORAGE_COMPACT_KEY) === '1';
+let surfaceMode = localStorage.getItem(STORAGE_SURFACE_KEY) || 'obsidian';
 
 const $ = (id) => document.getElementById(id);
 
@@ -174,6 +176,18 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = text;
   return node;
+}
+
+function applySurfaceMode() {
+  if (surfaceMode === 'solarized') {
+    document.documentElement.dataset.surface = 'solarized';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#F8F5EE');
+  } else {
+    delete document.documentElement.dataset.surface;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0B0D10');
+  }
+  const sel = $('surfaceSelect');
+  if (sel) sel.value = surfaceMode;
 }
 
 function applyCompactUI() {
@@ -483,9 +497,16 @@ function setupDialog() {
     const cfg = loadPairConfig();
     $('gistIdInput').value = cfg?.gistId || '';
     $('keyInput').value = cfg?.key || '';
+    if ($('surfaceSelect')) $('surfaceSelect').value = surfaceMode;
     $('dialogMsg').textContent = '';
     if (!dialog.open) dialog.showModal();
   };
+
+  $('surfaceSelect')?.addEventListener('change', (e) => {
+    surfaceMode = e.target.value;
+    localStorage.setItem(STORAGE_SURFACE_KEY, surfaceMode);
+    applySurfaceMode();
+  });
 
   if (!('commandForElement' in HTMLButtonElement.prototype)) {
     $('settingsBtn').addEventListener('click', openDialog);
@@ -546,6 +567,7 @@ function setupDialog() {
 }
 
 function init() {
+  applySurfaceMode();
   setupTabs();
   setupDialog();
 

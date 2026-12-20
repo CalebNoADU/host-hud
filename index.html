@@ -7,6 +7,9 @@
   <meta name="theme-color" content="#0B0D10" />
   <meta name="description" content="Direct, client-side encrypted command HUD." />
   <title>Host Command HUD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -199,6 +202,14 @@
         <label for="keyInput">AES-256-GCM Key (base64url)</label>
         <span id="keyHint" class="field-hint">Stored locally on your MacBook in host-hud-secret.json.</span>
         <input id="keyInput" name="key" type="password" aria-describedby="keyHint" autocomplete="off" spellcheck="false" placeholder="Paste key from pairing sheet" />
+      </div>
+
+      <div class="field">
+        <label for="surfaceSelect">Surface Palette</label>
+        <select id="surfaceSelect" name="surface">
+          <option value="obsidian">Obsidian Dark + Antigravity Accent (#268BD2)</option>
+          <option value="solarized">Antigravity Solarized Light (#F8F5EE)</option>
+        </select>
       </div>
 
       <p id="dialogMsg" class="dialog-msg" role="status"></p>
