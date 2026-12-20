@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#0d1117" />
-  <meta name="description" content="Zero-data client-side encrypted command dashboard PWA." />
+  <meta name="theme-color" content="#0B0D10" />
+  <meta name="description" content="Direct, client-side encrypted command HUD." />
   <title>Host Command HUD</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -19,14 +19,15 @@
     <div class="top-bar-inner">
       <div class="header-row">
         <div class="brand-wrap">
-          <span class="brand-dot" id="freshDot" aria-hidden="true"></span>
-          <div>
-            <h1 id="dayTitle" class="page-title">Host Command HUD</h1>
-            <p id="subMeta" class="sub-meta">Unpaired &middot; Client-side AES-256-GCM</p>
+          <span class="status-dot" id="freshDot" aria-hidden="true"></span>
+          <div class="meta-col">
+            <h1 id="headerMeta" class="meta-line">HOST HUD</h1>
+            <p id="subMeta" class="sub-meta">UNPAIRED</p>
           </div>
         </div>
         <div class="header-actions">
-          <button type="button" id="refreshBtn" class="icon-btn" aria-label="Refresh encrypted briefing">
+          <button type="button" id="compactBtn" class="ghost-btn" aria-pressed="false" aria-label="Toggle compact mode">COMPACT</button>
+          <button type="button" id="refreshBtn" class="icon-btn" aria-label="Refresh briefing">
             <span aria-hidden="true">&#x21bb;</span>
           </button>
           <button type="button" id="settingsBtn" class="icon-btn" command="show-modal" commandfor="settingsDialog" aria-label="Open pairing and settings">
@@ -37,9 +38,9 @@
 
       <nav aria-label="HUD views">
         <div class="tab-bar" role="tablist" aria-label="Dashboard sections">
-          <button type="button" role="tab" id="tab-now" aria-selected="true" aria-controls="panel-now" data-tab="now">Now &amp; P0</button>
-          <button type="button" role="tab" id="tab-schedule" aria-selected="false" aria-controls="panel-schedule" tabindex="-1" data-tab="schedule">Schedule</button>
-          <button type="button" role="tab" id="tab-queue" aria-selected="false" aria-controls="panel-queue" tabindex="-1" data-tab="queue">Queue &amp; Pulse</button>
+          <button type="button" role="tab" id="tab-now" aria-selected="true" aria-controls="panel-now" data-tab="now">NOW</button>
+          <button type="button" role="tab" id="tab-schedule" aria-selected="false" aria-controls="panel-schedule" tabindex="-1" data-tab="schedule">SCHEDULE</button>
+          <button type="button" role="tab" id="tab-queue" aria-selected="false" aria-controls="panel-queue" tabindex="-1" data-tab="queue">QUEUE</button>
         </div>
       </nav>
     </div>
@@ -48,114 +49,145 @@
   <main id="main-content" class="container" tabindex="-1">
     <div id="liveStatus" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- Onboarding (shown when unpaired) -->
-    <section id="onboardingCard" class="card onboarding" hidden>
-      <h2>Pair This Device</h2>
-      <p>This app contains zero personal data on the server. All schedule and priority state is decrypted locally in your browser using <strong>AES-256-GCM</strong>.</p>
+    <!-- Loading / Skeleton State -->
+    <section id="loadingSkeleton" class="shell-block" hidden aria-label="Loading briefing">
+      <div class="skel skel-sm"></div>
+      <div class="skel skel-hero"></div>
+      <div class="skel skel-track"></div>
+      <div class="skel-grid">
+        <div class="skel skel-tile"></div>
+        <div class="skel skel-tile"></div>
+        <div class="skel skel-tile"></div>
+      </div>
+    </section>
+
+    <!-- Error State -->
+    <section id="errorCard" class="shell-block error-block" hidden role="alert">
+      <p class="eyebrow error-eyebrow">SYNC ERROR</p>
+      <p id="errorText" class="error-copy"></p>
+      <div class="btn-row">
+        <button type="button" id="retryErrorBtn" class="btn-primary">RETRY SYNC</button>
+        <button type="button" id="errorSettingsBtn" class="btn-secondary">CHECK PAIRING</button>
+      </div>
+    </section>
+
+    <!-- Unpaired Onboarding State -->
+    <section id="onboardingCard" class="shell-block" hidden>
+      <p class="eyebrow">SETUP</p>
+      <h2 class="hero-cmd">PAIR DEVICE</h2>
+      <p class="hero-sub">Zero personal data on server. State decrypts locally with AES-256-GCM.</p>
       <ol class="steps-list">
-        <li>Open <strong>HostHUD</strong> in your MacBook menu bar and click <strong>Pair Pixel</strong> (or open <code>pair_pixel.html</code> locally).</li>
-        <li>Scan the offline QR code with your camera and open it in Chrome.</li>
+        <li>Click <strong>Pair Pixel</strong> in your MacBook menu bar (or open <code>pair_pixel.html</code>).</li>
+        <li>Scan the offline QR code in Chrome.</li>
         <li>Tap Chrome Menu (&#8942;) &rarr; <strong>Add to Home screen</strong> &rarr; <strong>Install</strong>.</li>
       </ol>
       <div class="btn-row">
-        <button type="button" id="openSettingsOnboardBtn" class="btn-primary">Enter Pairing Manually</button>
-        <button type="button" id="previewDemoBtn" class="btn-secondary">Preview Demo Layout</button>
+        <button type="button" id="openSettingsOnboardBtn" class="btn-primary">ENTER MANUALLY</button>
+        <button type="button" id="previewDemoBtn" class="btn-secondary">DEMO PREVIEW</button>
       </div>
     </section>
 
-    <!-- Tab 1: Now & P0 -->
+    <!-- Tab 1: NOW -->
     <section id="panel-now" role="tabpanel" aria-labelledby="tab-now" hidden>
-      <div id="alertBanner" class="alert-banner" hidden>
-        <span aria-hidden="true">&#x26a0;</span>
-        <p id="alertText"></p>
-      </div>
-
-      <article id="nowCard" class="card now-card">
-        <div class="card-head">
-          <span id="nowLabel" class="eyebrow">NOW</span>
-          <span id="nowRemaining" class="chip"></span>
+      <article class="hero-block">
+        <div class="hero-top">
+          <span id="nowLabel" class="eyebrow tabular">NOW</span>
+          <span id="nowRemaining" class="metric-tag tabular"></span>
         </div>
-        <h2 id="nowTitle" class="now-title">—</h2>
-        <p id="nowDetail" class="muted"></p>
-        <progress id="nowProgress" value="0" max="1" aria-label="Current block progress"></progress>
+        <h2 id="nowCommand" class="hero-cmd">GO HYDRATE</h2>
+        <p id="nowSubcue" class="hero-sub"></p>
+        <div class="progress-track" role="progressbar" aria-label="Current block progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="nowProgressBar">
+          <div class="progress-fill" id="nowProgressFill"></div>
+        </div>
         <div id="nextRow" class="next-row" hidden>
-          <span class="next-tag">NEXT</span>
-          <span id="nextText" class="next-text"></span>
-          <span id="nextDelta" class="next-delta"></span>
+          <span class="next-label">NEXT</span>
+          <span id="nextCommand" class="next-cmd"></span>
+          <span id="nextTime" class="next-time tabular"></span>
         </div>
       </article>
 
-      <div id="anchorsGrid" class="anchors-grid" aria-label="Daily circadian anchors"></div>
+      <div id="expandedDetails">
+        <hr class="hairline" />
 
-      <section class="section-block" aria-labelledby="p0Heading">
-        <div class="section-head">
-          <h2 id="p0Heading" class="section-title">Top P0 Priorities</h2>
-          <a id="todayDocLinkTop" class="link-pill" href="#" target="_blank" rel="noopener noreferrer" hidden>TODAY Doc</a>
-        </div>
-        <div id="p0List" class="stack"></div>
-      </section>
+        <div id="anchorsGrid" class="anchors-grid" aria-label="Circadian guardrails"></div>
 
-      <section class="section-block" aria-labelledby="deadlinesHeading">
-        <h2 id="deadlinesHeading" class="section-title">Pulled-Forward Deadlines</h2>
-        <div class="table-wrap">
-          <table class="data-table">
-            <caption class="sr-only">Upcoming deadlines with pulled-forward target dates</caption>
-            <thead>
-              <tr>
-                <th scope="col">Do By</th>
-                <th scope="col">Real Close</th>
-                <th scope="col">Item</th>
-              </tr>
-            </thead>
-            <tbody id="deadlinesBody"></tbody>
-          </table>
-        </div>
-      </section>
+        <hr class="hairline" />
+
+        <section class="section-block" aria-labelledby="p0Heading">
+          <div class="section-head">
+            <h2 id="p0Heading" class="section-title">DO NEXT &middot; P0</h2>
+            <a id="todayDocLinkTop" class="ghost-link" href="#" target="_blank" rel="noopener noreferrer" hidden>DOC &#x2197;</a>
+          </div>
+          <div id="p0List" class="stack"></div>
+        </section>
+
+        <hr class="hairline" />
+
+        <section class="section-block" aria-labelledby="deadlinesHeading">
+          <h2 id="deadlinesHeading" class="section-title">DEADLINES</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <caption class="sr-only">Upcoming deadlines with pulled-forward target dates</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Do By</th>
+                  <th scope="col">Close</th>
+                  <th scope="col">Item</th>
+                </tr>
+              </thead>
+              <tbody id="deadlinesBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <footer class="telemetry-foot tabular">
+          <span id="footLeft">DRAFTS 0 &middot; QUEUE 0</span>
+          <span id="footRight">TESTS &mdash;</span>
+        </footer>
+      </div>
     </section>
 
-    <!-- Tab 2: Full Schedule -->
+    <!-- Tab 2: SCHEDULE -->
     <section id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
       <div class="section-head">
-        <h2 class="section-title">Chronological Schedule</h2>
-        <span id="scheduleClockBadge" class="chip"></span>
+        <h2 class="section-title">TODAY TIMELINE</h2>
+        <span id="scheduleClockBadge" class="metric-tag tabular"></span>
       </div>
       <div id="scheduleList" class="stack"></div>
     </section>
 
-    <!-- Tab 3: Queue & Pulse -->
+    <!-- Tab 3: QUEUE -->
     <section id="panel-queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
-      <div class="card pulse-card">
-        <h2 class="section-title">Automation Pulse</h2>
-        <p id="pulseGmail" class="pulse-line"></p>
-        <p id="pulseNightwatch" class="pulse-line"></p>
+      <div class="surface-block">
+        <p id="pulseGmail" class="pulse-line tabular"></p>
+        <p id="pulseNightwatch" class="pulse-line tabular"></p>
         <div id="automationList" class="auto-grid"></div>
       </div>
 
       <div class="section-head" style="margin-top:16px;">
-        <h2 class="section-title">Ready-to-Submit Queue</h2>
-        <a id="drivePackLink" class="link-pill" href="#" target="_blank" rel="noopener noreferrer" hidden>Drive Pack</a>
+        <h2 class="section-title">READY TO SUBMIT</h2>
+        <a id="drivePackLink" class="ghost-link" href="#" target="_blank" rel="noopener noreferrer" hidden>DRIVE &#x2197;</a>
       </div>
       <div id="queueList" class="stack"></div>
 
       <div class="section-head" style="margin-top:16px;">
-        <h2 class="section-title">Active Workspaces</h2>
+        <h2 class="section-title">WORKSPACES</h2>
       </div>
       <div id="workspacesList" class="stack"></div>
     </section>
   </main>
 
-  <!-- Native Modal Dialog with light dismiss -->
   <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
     <form method="dialog" class="dialog-inner" id="pairingForm">
       <div class="dialog-head">
-        <h2 id="settingsTitle">Pairing &amp; Settings</h2>
+        <h2 id="settingsTitle">PAIRING &amp; SETTINGS</h2>
         <button type="submit" value="close" class="icon-btn" aria-label="Close settings">
           <span aria-hidden="true">&#x2715;</span>
         </button>
       </div>
 
-      <p class="muted" style="font-size:0.85rem;margin-top:0;">
-        Your decryption key stays strictly in this browser&rsquo;s <code>localStorage</code> and is never transmitted over HTTP.
+      <p class="hero-sub" style="margin-bottom:12px;">
+        Decryption key stays strictly in <code>localStorage</code> and is never sent over HTTP.
       </p>
 
       <div class="field">
@@ -165,16 +197,16 @@
 
       <div class="field">
         <label for="keyInput">AES-256-GCM Key (base64url)</label>
-        <span id="keyHint" class="field-hint">Generated locally on your MacBook and stored in host-hud-secret.json.</span>
-        <input id="keyInput" name="key" type="password" aria-describedby="keyHint" autocomplete="off" spellcheck="false" placeholder="Paste key from pairing page" />
+        <span id="keyHint" class="field-hint">Stored locally on your MacBook in host-hud-secret.json.</span>
+        <input id="keyInput" name="key" type="password" aria-describedby="keyHint" autocomplete="off" spellcheck="false" placeholder="Paste key from pairing sheet" />
       </div>
 
       <p id="dialogMsg" class="dialog-msg" role="status"></p>
 
       <div class="btn-row">
-        <button type="button" id="savePairBtn" class="btn-primary">Save &amp; Sync</button>
-        <button type="button" id="clearPairBtn" class="btn-danger">Unpair Device</button>
-        <button type="submit" value="close" class="btn-secondary">Close</button>
+        <button type="button" id="savePairBtn" class="btn-primary">SAVE &amp; SYNC</button>
+        <button type="button" id="clearPairBtn" class="btn-danger">UNPAIR</button>
+        <button type="submit" value="close" class="btn-secondary">CLOSE</button>
       </div>
     </form>
   </dialog>

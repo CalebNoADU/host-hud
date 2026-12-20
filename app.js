@@ -1,14 +1,16 @@
 /**
  * Host Command HUD — Pixel 11 Pro Encrypted Companion PWA
- * Zero personal data in source. All state decrypted client-side via Web Crypto AES-256-GCM.
+ * Blunt Swiss-industrial UI. Zero personal data in source; AES-256-GCM decrypted client-side.
  */
 
 const STORAGE_PAIR_KEY = 'host_hud_pair_v1';
 const STORAGE_CACHE_KEY = 'host_hud_cache_v1';
+const STORAGE_COMPACT_KEY = 'host_hud_compact_v1';
 const GIST_FILENAME = 'host_hud.enc.json';
 
 let currentState = null;
 let demoMode = false;
+let compactMode = localStorage.getItem(STORAGE_COMPACT_KEY) === '1';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,8 +32,9 @@ function getUkParts(date = new Date()) {
   const dtf = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London',
     year: 'numeric',
-    month: '2-digit',
+    month: 'short',
     day: '2-digit',
+    weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -39,8 +42,10 @@ function getUkParts(date = new Date()) {
   const parts = Object.fromEntries(dtf.formatToParts(date).map((p) => [p.type, p.value]));
   const hour = parts.hour === '24' ? 0 : parseInt(parts.hour, 10);
   const minute = parseInt(parts.minute, 10);
+  const numMonth = String(new Date(date.toLocaleString('en-US', { timeZone: 'Europe/London' })).getMonth() + 1).padStart(2, '0');
   return {
-    dateKey: `${parts.year}-${parts.month}-${parts.day}`,
+    dateKey: `${parts.year}-${numMonth}-${parts.day}`,
+    shortDate: `${parts.weekday} ${parseInt(parts.day, 10)} ${parts.month}`.toUpperCase(),
     minutesOfDay: hour * 60 + minute,
     clock: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
   };
@@ -50,7 +55,7 @@ function formatDelta(mins) {
   const a = Math.abs(Math.round(mins));
   const h = Math.floor(a / 60);
   const m = a % 60;
-  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+  return h > 0 ? `${h}h${String(m).padStart(2, '0')}m` : `${m}m`;
 }
 
 function loadPairConfig() {
@@ -105,7 +110,7 @@ async function fetchAndDecrypt(cfg) {
     cache: 'no-store',
     headers: { Accept: 'application/vnd.github+json' },
   });
-  if (!res.ok) throw new Error(`Sync failed (HTTP ${res.status}). Check Gist ID and connection.`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} — check Gist ID or connection.`);
   const gist = await res.json();
   const fileObj = gist?.files?.[GIST_FILENAME];
   if (!fileObj?.content) throw new Error(`Missing ${GIST_FILENAME} in Gist.`);
@@ -136,34 +141,30 @@ function buildDemoState() {
     ukClock: uk.clock,
     freshness: 'fresh',
     today: {
-      dayTitle: 'TODAY — Demo Preview',
-      dayType: 'Sample Open Day · Client-side Encrypted PWA Preview',
-      calendarAlert: null,
-      syncedAt: 'Demo Mode',
+      dayTitle: 'TODAY — DEMO',
+      dayType: 'Open Day',
+      bluntAlert: null,
       p0Items: [
-        { id: 'demo-1', title: 'Scan pairing QR from MacBook HostHUD', detail: 'Decrypts your live daily briefing strictly on-device.', checked: false, links: [] },
-        { id: 'demo-2', title: 'Install to Pixel Home Screen', detail: 'Chrome Menu → Add to Home screen → Install.', checked: false, links: [] },
+        { id: 'd1', title: 'Pair Pixel 11 Pro via QR', shortTitle: 'SCAN QR FROM MACBOOK HOSTHUD', detail: 'Decrypts live state strictly on-device.', checked: false },
+        { id: 'd2', title: 'Install to Home Screen', shortTitle: 'INSTALL WEBAPP IN CHROME', detail: 'Menu → Add to Home screen → Install.', checked: false },
       ],
       scheduleBlocks: [
-        { startMin: 7 * 60, endMin: 12 * 60, timeRange: '07:00 – 12:00', title: 'Deep Work Block', detail: 'High-focus morning sprint' },
-        { startMin: 12 * 60, endMin: 13 * 60, timeRange: '12:00 – 13:00', title: 'Lunch & Daylight Walk', detail: 'Hard 13:00 caffeine cut-off' },
-        { startMin: 17 * 60 + 15, endMin: 18 * 60, timeRange: '17:15 – 18:00', title: 'Training', detail: 'Resistance or Zone 2 session' },
+        { startMin: 6 * 60, endMin: 7 * 60, timeRange: '06:00 – 07:00', title: 'Wake', command: 'GO HYDRATE', subcue: 'Drink 500mL water now' },
+        { startMin: 7 * 60, endMin: 12 * 60, timeRange: '07:00 – 12:00', title: 'Study', command: 'GO STUDY', subcue: '90m single-task · Phone DND' },
+        { startMin: 19 * 60 + 50, endMin: 20 * 60 + 30, timeRange: '19:50 – 20:30', title: 'Dinner', command: 'GO EAT', subcue: 'Kitchen shuts 20:30 · Wash up' },
+        { startMin: 20 * 60 + 30, endMin: 21 * 60, timeRange: '20:30 – 21:00', title: 'Shower + Mg', command: 'GO WASH · TAKE MAGNESIUM', subcue: 'Warm shower · 200mg Mg' },
+        { startMin: 21 * 60, endMin: 22 * 60, timeRange: '21:00 – 22:00', title: 'Curfew', command: 'SCREENS OFF', subcue: 'Phone out · Read 45m' },
+        { startMin: 22 * 60, endMin: 22 * 60 + 15, timeRange: '22:00 – 22:15', title: 'Sleep', command: 'GO SLEEP', subcue: 'Lights out 22:15' },
       ],
       deadlines: [
-        { doBy: 'Wed', realDeadline: 'Thu', item: 'Example Task', nextStep: 'Pulled forward ahead of busy shift' },
+        { doBy: 'Wed', realDeadline: 'Thu', item: 'Example Coursework', nextStep: 'Pulled forward ahead of shift' },
       ],
     },
-    registry: {
-      workspaces: [
-        { tier: 'P0', name: 'Workspace A', status: 'Active', nextAction: 'Pair device to view real items' },
-      ],
-    },
-    gmail: { runTime: 'Demo', newDraftsCount: 0, newActionCount: 0, highlights: [] },
+    registry: { workspaces: [{ tier: 'P0', name: 'Demo Workspace', status: 'Active', nextAction: 'Pair device to see real data' }] },
+    gmail: { runTime: 'Demo', newDraftsCount: 0, newActionCount: 0 },
     stagedQueue: [],
-    nightwatch: { runTime: 'Demo', testSummary: 'All checks green' },
-    automations: [
-      { id: 'demo-auto', label: 'Sync Relay', freshness: 'fresh' },
-    ],
+    nightwatch: { runTime: 'Demo', testSummary: '5/5 PASS' },
+    automations: [{ id: 'demo', label: 'Sync Relay', freshness: 'fresh' }],
     links: { todayDocUrl: '', drivePackUrl: '' },
   };
 }
@@ -175,30 +176,48 @@ function el(tag, className, text) {
   return node;
 }
 
+function applyCompactUI() {
+  const btn = $('compactBtn');
+  const details = $('expandedDetails');
+  if (btn) btn.setAttribute('aria-pressed', String(compactMode));
+  if (details) details.hidden = compactMode;
+}
+
+function showStateView(mode) {
+  $('loadingSkeleton').hidden = mode !== 'loading';
+  $('errorCard').hidden = mode !== 'error';
+  $('onboardingCard').hidden = mode !== 'onboarding';
+  if (mode !== 'ready') {
+    $('panel-now').hidden = true;
+    $('panel-schedule').hidden = true;
+    $('panel-queue').hidden = true;
+  }
+}
+
+function shortShiftLabel(today) {
+  if (today.bluntAlert) {
+    const m = today.bluntAlert.match(/(\d{2}:\d{2}[–-]\d{2}:\d{2})/);
+    if (m) return `SHIFT ${m[1]}`;
+  }
+  if ((today.dayType || '').toLowerCase().includes('shift')) return 'SHIFT DAY';
+  if ((today.dayType || '').toLowerCase().includes('break')) return 'OPEN DAY';
+  return 'ACTIVE DAY';
+}
+
 function render(state) {
   const uk = getUkParts();
   const nowMin = uk.minutesOfDay;
   const isCurfew = nowMin >= 21 * 60 || nowMin < 5 * 60 + 30;
 
-  $('onboardingCard').hidden = true;
-  document.title = `${state.today.dayTitle} | Host HUD`;
-  $('dayTitle').textContent = state.today.dayTitle;
+  showStateView('ready');
+  setActiveTab(document.querySelector('[role="tab"][aria-selected="true"]')?.dataset.tab || 'now');
 
   const dot = $('freshDot');
-  dot.className = `brand-dot ${state.freshness || 'stale'}`;
-  const freshText = state.freshness === 'fresh' ? 'Fresh' : state.freshness === 'retrying' ? 'Retrying' : 'Stale';
-  $('subMeta').textContent = `${uk.clock} UK · ${freshText}${demoMode ? ' · Demo' : ''} · ${state.today.dayType.slice(0, 48)}`;
+  dot.className = `status-dot ${state.freshness === 'fresh' ? 'fresh' : ''}`;
+  $('headerMeta').textContent = `${uk.shortDate} · ${shortShiftLabel(state.today)}`;
+  $('subMeta').textContent = `${uk.clock} UK${demoMode ? ' · DEMO' : ''}${state.freshness !== 'fresh' ? ` · ${(state.freshness || 'STALE').toUpperCase()}` : ''}`;
   $('scheduleClockBadge').textContent = `${uk.clock} UK`;
 
-  // Alert banner
-  if (state.today.calendarAlert) {
-    $('alertBanner').hidden = false;
-    $('alertText').textContent = state.today.calendarAlert;
-  } else {
-    $('alertBanner').hidden = true;
-  }
-
-  // Current & Next block
   const blocks = [...(state.today.scheduleBlocks || [])].sort((a, b) => a.startMin - b.startMin);
   let cur = null;
   let nxt = null;
@@ -207,168 +226,198 @@ function render(state) {
     else if (!nxt && b.startMin > nowMin) nxt = b;
   }
 
-  const nowCard = $('nowCard');
-  nowCard.classList.toggle('curfew', isCurfew);
+  let heroCmd = 'GO HYDRATE';
+  let heroSub = 'Open window · Drink water or pick next P0';
+  let pct = 0;
+
   if (cur) {
+    heroCmd = (cur.command || cur.title).toUpperCase();
+    heroSub = cur.subcue || cur.detail || '';
     const span = Math.max(1, cur.endMin - cur.startMin);
-    const prog = Math.min(1, Math.max(0, (nowMin - cur.startMin) / span));
+    pct = Math.min(100, Math.max(0, Math.round(((nowMin - cur.startMin) / span) * 100)));
     $('nowLabel').textContent = `NOW · ${cur.timeRange}`;
-    $('nowRemaining').textContent = `${formatDelta(cur.endMin - nowMin)} left`;
-    $('nowTitle').textContent = cur.title;
-    $('nowDetail').textContent = cur.detail || '';
-    $('nowProgress').value = prog;
-    $('nowProgress').hidden = false;
+    $('nowRemaining').textContent = `${formatDelta(cur.endMin - nowMin)} LEFT`;
+  } else if (nowMin >= 22 * 60 || nowMin < 5 * 60 + 30) {
+    heroCmd = 'GO SLEEP';
+    heroSub = 'Lights out 22:15';
+    pct = 100;
+    $('nowLabel').textContent = `NOW · ${uk.clock} UK`;
+    $('nowRemaining').textContent = 'CURFEW';
+  } else if (isCurfew) {
+    heroCmd = 'SCREENS OFF';
+    heroSub = 'Phone outside bedroom · Read 45m';
+    pct = 100;
+    $('nowLabel').textContent = `NOW · ${uk.clock} UK`;
+    $('nowRemaining').textContent = 'CURFEW';
   } else {
-    $('nowLabel').textContent = isCurfew ? 'CURFEW WINDOW' : 'OPEN BUFFER';
-    $('nowRemaining').textContent = `${uk.clock} UK`;
-    $('nowTitle').textContent = isCurfew ? 'Screen Curfew Active' : 'No active scheduled block';
-    $('nowDetail').textContent = isCurfew ? 'Wrap up, plug phone outside bedroom, wind down for sleep.' : 'Good window for light reset or next P0 item.';
-    $('nowProgress').value = isCurfew ? 1 : 0;
+    $('nowLabel').textContent = `NOW · ${uk.clock} UK`;
+    $('nowRemaining').textContent = 'OPEN';
   }
+
+  document.title = `${heroCmd} | Host HUD`;
+  $('nowCommand').textContent = heroCmd;
+  $('nowSubcue').textContent = heroSub;
+  $('nowProgressFill').style.width = `${pct}%`;
+  $('nowProgressBar').setAttribute('aria-valuenow', String(pct));
 
   if (nxt) {
     $('nextRow').hidden = false;
-    $('nextText').textContent = `${nxt.timeRange} ${nxt.title}`;
-    $('nextDelta').textContent = `in ${formatDelta(nxt.startMin - nowMin)}`;
+    $('nextCommand').textContent = (nxt.command || nxt.title).toUpperCase();
+    $('nextTime').textContent = (nxt.timeRange || '').split('–')[0].trim();
   } else {
     $('nextRow').hidden = true;
   }
 
-  // Anchors
+  // Anchors (3 clean tabular blocks, zero emojis)
   const anchorsGrid = $('anchorsGrid');
   anchorsGrid.replaceChildren();
   const defs = [
-    { icon: '☕', label: 'Caffeine', target: 13 * 60 },
-    { icon: '🍽', label: 'Kitchen', target: 20 * 60 + 30 },
-    { icon: '🌙', label: 'Curfew', target: 21 * 60 },
-    { icon: '🛏', label: 'Lights Out', target: 22 * 60 + 15 },
+    { label: 'NO CAFFEINE', target: 13 * 60 },
+    { label: 'KITCHEN SHUT', target: 20 * 60 + 30 },
+    { label: 'SCREENS OFF', target: 21 * 60 },
   ];
   for (const d of defs) {
     const passed = nowMin >= d.target;
-    const tile = el('div', `anchor-tile${passed ? ' passed' : ''}`);
+    const delta = d.target - nowMin;
+    const soon = !passed && delta <= 60;
+    const tile = el('div', `anchor-tile${passed ? ' passed' : ''}${soon ? ' soon' : ''}`);
     const hh = String(Math.floor(d.target / 60)).padStart(2, '0');
     const mm = String(d.target % 60).padStart(2, '0');
     tile.append(
-      el('span', 'a-label', `${d.icon} ${d.label}`),
-      el('span', 'a-val', passed ? `${hh}:${mm} ✓` : formatDelta(d.target - nowMin)),
+      el('span', 'a-label', d.label),
+      el('span', 'a-val tabular', passed ? `${hh}:${mm} DONE` : formatDelta(delta)),
     );
     anchorsGrid.append(tile);
   }
 
   // Links
   const docUrl = state.links?.todayDocUrl;
-  const docLink = $('todayDocLinkTop');
-  if (docUrl) {
-    docLink.href = docUrl;
-    docLink.hidden = false;
-  } else {
-    docLink.hidden = true;
-  }
+  $('todayDocLinkTop').hidden = !docUrl;
+  if (docUrl) $('todayDocLinkTop').href = docUrl;
   const driveUrl = state.links?.drivePackUrl;
-  const driveLink = $('drivePackLink');
-  if (driveUrl) {
-    driveLink.href = driveUrl;
-    driveLink.hidden = false;
-  } else {
-    driveLink.hidden = true;
-  }
+  $('drivePackLink').hidden = !driveUrl;
+  if (driveUrl) $('drivePackLink').href = driveUrl;
 
-  // P0 items
+  // P0s
   const checkedSet = getCheckedSet(uk.dateKey);
   const p0List = $('p0List');
   p0List.replaceChildren();
-  for (const item of state.today.p0Items || []) {
-    const isDone = item.checked || checkedSet.has(item.id);
-    const row = el('div', `p0-item${isDone ? ' done' : ''}`);
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.id = `p0-${item.id}`;
-    cb.checked = isDone;
-    cb.addEventListener('change', () => {
-      toggleChecked(uk.dateKey, item.id, cb.checked);
-      row.classList.toggle('done', cb.checked);
-    });
-    const body = el('div', 'p0-body');
-    const label = el('label', 'p0-title', item.title);
-    label.htmlFor = cb.id;
-    body.append(label);
-    if (item.detail) body.append(el('p', 'p0-detail', item.detail));
-    row.append(cb, body);
-    p0List.append(row);
+  const p0s = state.today.p0Items || [];
+  if (!p0s.length) {
+    p0List.append(el('p', 'empty-state', 'ALL CLEAR — NO P0s'));
+  } else {
+    for (const item of p0s) {
+      const isDone = item.checked || checkedSet.has(item.id);
+      const row = el('div', `p0-item${isDone ? ' done' : ''}`);
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.id = `p0-${item.id}`;
+      cb.checked = isDone;
+      cb.addEventListener('change', () => {
+        toggleChecked(uk.dateKey, item.id, cb.checked);
+        row.classList.toggle('done', cb.checked);
+      });
+      const body = el('div', 'p0-body');
+      const label = el('label', 'p0-title', item.shortTitle || item.title);
+      label.htmlFor = cb.id;
+      body.append(label);
+      if (item.detail) body.append(el('p', 'p0-detail', item.detail.slice(0, 140)));
+      row.append(cb, body);
+      p0List.append(row);
+    }
   }
 
-  // Deadlines table
+  // Deadlines
   const dlBody = $('deadlinesBody');
   dlBody.replaceChildren();
-  for (const d of state.today.deadlines || []) {
+  const dls = state.today.deadlines || [];
+  if (!dls.length) {
     const tr = document.createElement('tr');
-    tr.append(
-      el('td', '', d.doBy),
-      el('td', '', d.realDeadline),
-      el('td', '', d.item),
-    );
+    const td = el('td', '', 'NO UPCOMING DEADLINES');
+    td.colSpan = 3;
+    tr.append(td);
     dlBody.append(tr);
+  } else {
+    for (const d of dls) {
+      const tr = document.createElement('tr');
+      tr.append(el('td', 'tabular', d.doBy), el('td', 'tabular', d.realDeadline), el('td', '', d.item));
+      dlBody.append(tr);
+    }
   }
 
-  // Full schedule
+  // Footer
+  $('footLeft').textContent = `DRAFTS ${state.gmail?.newDraftsCount ?? 0} · QUEUE ${(state.stagedQueue || []).length}`;
+  $('footRight').textContent = `TESTS ${(state.nightwatch?.testSummary || '—').replace(' test scripts passed.', ' OK')}`;
+
+  // Schedule
   const schedList = $('scheduleList');
   schedList.replaceChildren();
-  for (const b of blocks) {
-    const isNow = cur && cur.startMin === b.startMin && cur.title === b.title;
-    const isDone = nowMin >= b.endMin;
-    const card = el('article', `sched-item${isNow ? ' now' : ''}${isDone ? ' done' : ''}`);
-    const top = el('div', 'sched-top');
-    top.append(el('span', 'sched-time', b.timeRange));
-    if (isNow) top.append(el('span', 'chip', 'NOW'));
-    else if (isDone) top.append(el('span', 'chip', 'Done'));
-    card.append(top, el('h3', 'sched-title', b.title));
-    if (b.detail) card.append(el('p', 'sched-detail', b.detail));
-    schedList.append(card);
+  if (!blocks.length) {
+    schedList.append(el('p', 'empty-state', 'NO SCHEDULE BLOCKS LOADED'));
+  } else {
+    for (const b of blocks) {
+      const isNow = cur && cur.startMin === b.startMin && cur.title === b.title;
+      const isDone = nowMin >= b.endMin;
+      const card = el('article', `sched-item${isNow ? ' now' : ''}${isDone ? ' done' : ''}`);
+      const top = el('div', 'sched-top');
+      top.append(el('span', 'sched-time tabular', b.timeRange));
+      if (isNow) top.append(el('span', 'eyebrow', 'NOW'));
+      card.append(
+        top,
+        el('h3', 'sched-cmd', (b.command || b.title).toUpperCase()),
+        el('p', 'sched-sub', b.subcue || b.detail || ''),
+      );
+      schedList.append(card);
+    }
   }
 
-  // Pulse & Queue
-  $('pulseGmail').textContent = `Gmail Digest: ${state.gmail?.newDraftsCount ?? 0} new draft(s), ${state.gmail?.newActionCount ?? 0} new action (${state.gmail?.runTime || '—'})`;
-  $('pulseNightwatch').textContent = `Nightwatch: ${state.nightwatch?.testSummary || '—'} (${state.nightwatch?.runTime || '—'})`;
-
+  // Queue & Pulse
+  $('pulseGmail').textContent = `GMAIL · ${state.gmail?.newDraftsCount ?? 0} DRAFT · ${state.gmail?.newActionCount ?? 0} ACTION`;
+  $('pulseNightwatch').textContent = `NIGHTWATCH · ${state.nightwatch?.testSummary || '—'}`;
   const autoList = $('automationList');
   autoList.replaceChildren();
   for (const a of state.automations || []) {
-    const icon = a.freshness === 'fresh' ? '●' : a.freshness === 'retrying' ? '▲' : '○';
-    autoList.append(el('span', `auto-pill ${a.freshness}`, `${icon} ${a.label}`));
+    autoList.append(el('span', `auto-pill ${a.freshness}`, a.label.toUpperCase()));
   }
 
   const queueList = $('queueList');
   queueList.replaceChildren();
-  for (const q of state.stagedQueue || []) {
-    const card = el('article', 'card queue-card');
-    card.append(el('h3', '', q.title));
-    if (q.window) card.append(el('p', 'muted', q.window.slice(0, 140)));
-    const actions = el('div', 'queue-actions');
-    if (q.portalUrl) {
-      const a = el('a', 'link-pill', 'Open Portal');
-      a.href = q.portalUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      actions.append(a);
+  const queue = state.stagedQueue || [];
+  if (!queue.length) {
+    queueList.append(el('p', 'empty-state', 'QUEUE EMPTY'));
+  } else {
+    for (const q of queue) {
+      const card = el('article', 'surface-block queue-card');
+      card.append(el('h3', '', q.title));
+      const actions = el('div', 'queue-actions');
+      if (q.portalUrl) {
+        const a = el('a', 'ghost-link', 'PORTAL ↗');
+        a.href = q.portalUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        actions.append(a);
+      }
+      if (q.drivePdfUrl) {
+        const a = el('a', 'ghost-link', 'COVER PDF ↗');
+        a.href = q.drivePdfUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        actions.append(a);
+      }
+      if (actions.childNodes.length) card.append(actions);
+      queueList.append(card);
     }
-    if (q.drivePdfUrl) {
-      const a = el('a', 'link-pill', 'Cover Letter PDF');
-      a.href = q.drivePdfUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      actions.append(a);
-    }
-    if (actions.childNodes.length) card.append(actions);
-    queueList.append(card);
   }
 
   const wsList = $('workspacesList');
   wsList.replaceChildren();
   for (const w of state.registry?.workspaces || []) {
-    const card = el('article', 'card queue-card');
-    card.append(el('h3', '', `${w.tier} · ${w.name}`), el('p', 'muted', w.nextAction));
+    const card = el('article', 'surface-block queue-card');
+    card.append(el('h3', '', `${w.tier} · ${w.name}`), el('p', 'hero-sub', w.nextAction));
     wsList.append(card);
   }
+
+  applyCompactUI();
 }
 
 function setActiveTab(name) {
@@ -386,7 +435,10 @@ function setupTabs() {
   const tablist = document.querySelector('[role="tablist"]');
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   for (const tab of tabs) {
-    tab.addEventListener('click', () => setActiveTab(tab.dataset.tab));
+    tab.addEventListener('click', () => {
+      if (!currentState && !demoMode) return;
+      setActiveTab(tab.dataset.tab);
+    });
   }
   tablist.addEventListener('keydown', (e) => {
     const idx = tabs.indexOf(document.activeElement);
@@ -397,36 +449,31 @@ function setupTabs() {
     else return;
     e.preventDefault();
     tabs[next].focus();
-    setActiveTab(tabs[next].dataset.tab);
+    if (currentState || demoMode) setActiveTab(tabs[next].dataset.tab);
   });
 }
 
-function showOnboarding() {
-  $('onboardingCard').hidden = false;
-  $('panel-now').hidden = true;
-  $('panel-schedule').hidden = true;
-  $('panel-queue').hidden = true;
-}
-
-async function syncLive(showErrors = false) {
+async function syncLive() {
   const cfg = loadPairConfig();
   if (!cfg) {
-    if (!demoMode) showOnboarding();
+    if (!demoMode) showStateView('onboarding');
     return;
   }
   demoMode = false;
+  if (!currentState) showStateView('loading');
   try {
     const state = await fetchAndDecrypt(cfg);
     currentState = state;
     localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(state));
-    setActiveTab(document.querySelector('[role="tab"][aria-selected="true"]')?.dataset.tab || 'now');
     render(state);
-    announce('Briefing synced and decrypted.');
+    announce('Briefing synced.');
   } catch (err) {
-    if (showErrors) {
-      $('dialogMsg').textContent = err.message || String(err);
+    if (!currentState) {
+      $('freshDot').className = 'status-dot error';
+      $('errorText').textContent = err.message || 'Unable to decrypt remote state.';
+      showStateView('error');
     }
-    announce('Offline or sync failed; showing cached state.');
+    announce('Sync failed.');
   }
 }
 
@@ -440,7 +487,6 @@ function setupDialog() {
     if (!dialog.open) dialog.showModal();
   };
 
-  // Fallback for browsers without declarative command/commandfor support
   if (!('commandForElement' in HTMLButtonElement.prototype)) {
     $('settingsBtn').addEventListener('click', openDialog);
   } else {
@@ -453,8 +499,8 @@ function setupDialog() {
   }
 
   $('openSettingsOnboardBtn').addEventListener('click', openDialog);
+  $('errorSettingsBtn').addEventListener('click', openDialog);
 
-  // Light-dismiss fallback for browsers without closedby support (Safari)
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     dialog.addEventListener('click', (event) => {
       if (event.target !== dialog) return;
@@ -468,17 +514,16 @@ function setupDialog() {
     const gistId = $('gistIdInput').value.trim();
     const key = $('keyInput').value.trim();
     if (!gistId || !key) {
-      $('dialogMsg').textContent = 'Please enter both Gist ID and AES-256-GCM key.';
+      $('dialogMsg').textContent = 'Enter both Gist ID and key.';
       return;
     }
-    $('dialogMsg').textContent = 'Testing decryption...';
+    $('dialogMsg').textContent = 'Decrypting...';
     try {
       const state = await fetchAndDecrypt({ gistId, key });
       savePairConfig({ gistId, key });
       currentState = state;
       demoMode = false;
       localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(state));
-      setActiveTab('now');
       render(state);
       dialog.close();
       announce('Paired and synced.');
@@ -492,10 +537,10 @@ function setupDialog() {
     currentState = null;
     demoMode = false;
     dialog.close();
-    $('dayTitle').textContent = 'Host Command HUD';
-    $('subMeta').textContent = 'Unpaired · Client-side AES-256-GCM';
-    $('freshDot').className = 'brand-dot';
-    showOnboarding();
+    $('headerMeta').textContent = 'HOST HUD';
+    $('subMeta').textContent = 'UNPAIRED';
+    $('freshDot').className = 'status-dot';
+    showStateView('onboarding');
     announce('Device unpaired.');
   });
 }
@@ -504,23 +549,25 @@ function init() {
   setupTabs();
   setupDialog();
 
-  $('refreshBtn').addEventListener('click', () => syncLive(false));
+  $('compactBtn').addEventListener('click', () => {
+    compactMode = !compactMode;
+    localStorage.setItem(STORAGE_COMPACT_KEY, compactMode ? '1' : '0');
+    applyCompactUI();
+  });
+  $('refreshBtn').addEventListener('click', () => syncLive());
+  $('retryErrorBtn').addEventListener('click', () => syncLive());
   $('previewDemoBtn').addEventListener('click', () => {
     demoMode = true;
     currentState = buildDemoState();
-    setActiveTab('now');
     render(currentState);
   });
 
   const justPaired = captureHashPairing();
-
-  // Instant offline cache render
   if (!justPaired) {
     try {
       const cached = localStorage.getItem(STORAGE_CACHE_KEY);
       if (cached && loadPairConfig()) {
         currentState = JSON.parse(cached);
-        setActiveTab('now');
         render(currentState);
       }
     } catch {
@@ -529,15 +576,13 @@ function init() {
   }
 
   if (loadPairConfig()) {
-    syncLive(false);
+    syncLive();
   } else {
-    showOnboarding();
+    showStateView('onboarding');
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && loadPairConfig()) {
-      syncLive(false);
-    }
+    if (document.visibilityState === 'visible' && loadPairConfig()) syncLive();
   });
 
   setInterval(() => {
